@@ -26,8 +26,17 @@ module.exports = {
   prefix: "宿主，",
 
   // TTS
+  // 引擎："edge" = 微软 edge-tts 在线合成（音质自然，需联网、需 pip install edge-tts）
+  //       "sapi" = Windows 自带离线音色（无网时的兜底）
+  engine: "edge",
+  // edge 引擎的音色。常用：zh-CN-XiaoxiaoNeural（晓晓·女）/ zh-CN-YunxiNeural（云希·男）
+  //                     zh-CN-YunyangNeural（云扬·播音男）/ zh-CN-XiaoyiNeural（晓伊·女）
+  edgeVoice: "zh-CN-XiaoxiaoNeural",
+  // Python 解释器路径。null = 自动探测（pyenv/py/常见路径）。
+  // Windows 上直接用 "python" 常会撞上商店占位程序，所以宁可指定绝对路径。
+  pythonPath: null,
   rate: 0,          // 语速 -10 ~ 10，0 是正常
-  voice: null,      // 指定音色名，null = 系统默认（中文系统一般是中文音色）
+  voice: null,      // SAPI 音色名，null = 系统默认（中文系统一般是中文音色）
 
   // 单次朗读最大字数，超了截断加「……」，防止一段超长输出念到天荒地老。
   maxLen: 220,
