@@ -11,7 +11,9 @@ import os
 import sys
 import glob
 import re
+import shutil
 import queue
+import tempfile
 import threading
 import winsound
 import contextlib
@@ -66,6 +68,37 @@ def find_dir(d, names):
     return ""
 
 
+# MeloTTS 的文本规整规则（rule_fsts）：把数字/日期/电话/多音字转成词表里有的读法。
+# 不挂它们，"2026"/"3月"/"10086" 会被当 OOV 直接丢弃（读不出）。挂载顺序有讲究：
+# date/number 先把「3月」「2026」规整成汉字，phone 处理连读号码，heteronym 收尾消歧多音字。
+_RULE_FST_ORDER = ["date.fst", "number.fst", "phone.fst", "new_heteronym.fst"]
+
+
+def _resolve_rule_fsts(d):
+    """收集 voice_dir 里存在的 rule_fst，按推荐顺序返回逗号分隔的路径串（无则空串）。
+
+    坑：sherpa 依赖的 kaldifst C++ 层用窄字符文件流读 .fst，打不开含非 ASCII 的路径
+    （如「新建文件夹」）。model.onnx/lexicon.txt 走另一套 IO 不受影响，唯独 .fst 需要
+    搬到纯 ASCII 的临时目录再喂路径。ASCII 路径在任何代码页下都能打开，天然规避。
+    """
+    fsts = [os.path.join(d, n) for n in _RULE_FST_ORDER if os.path.isfile(os.path.join(d, n))]
+    if not fsts:
+        return ""
+    # 只要任一路径含非 ASCII，就把所有 .fst 拷到 %TEMP% 下的固定 ASCII 目录（缓存复用）
+    if not all(p.isascii() for p in fsts):
+        cache = os.path.join(tempfile.gettempdir(), "system-voice-fst")
+        os.makedirs(cache, exist_ok=True)
+        moved = []
+        for p in fsts:
+            dst = os.path.join(cache, os.path.basename(p))
+            # 已拷过且大小一致就跳过（避免每次启动重拷几十~几百 KB）
+            if not (os.path.isfile(dst) and os.path.getsize(dst) == os.path.getsize(p)):
+                shutil.copy2(p, dst)
+            moved.append(dst)
+        fsts = moved
+    return ",".join(fsts)
+
+
 def load_local_tts(voice_dir, num_threads=2):
     """在 voice_dir 里探测模型文件并构建 sherpa OfflineTts。缺文件/损坏则抛异常。"""
     import sherpa_onnx
@@ -89,7 +122,8 @@ def load_local_tts(voice_dir, num_threads=2):
         model=model, tokens=tokens, lexicon=lexicon, data_dir=data_dir, dict_dir=dict_dir,
     )
     model_cfg = sherpa_onnx.OfflineTtsModelConfig(vits=vits, num_threads=num_threads)
-    tts_cfg = sherpa_onnx.OfflineTtsConfig(model=model_cfg)
+    # rule_fsts 挂在 OfflineTtsConfig 这层（不是 vits 那层），修数字/日期/多音字读不准
+    tts_cfg = sherpa_onnx.OfflineTtsConfig(model=model_cfg, rule_fsts=_resolve_rule_fsts(d))
     return sherpa_onnx.OfflineTts(tts_cfg)
 
 
@@ -128,6 +162,9 @@ class LocalEngine:
         self.fallback = fallback  # 本地某段合成塌陷时兜底的引擎（通常是 SapiEngine）
         # 正常语速下每字约 0.18s（speed=1.15 实测）；随 speed 反比缩放，供截断判定用。
         self._per_char = 0.18 * 1.15 / (self.speed or 1.0)
+        # 逐句峰值归一化目标：把孤字/短音节（如「叮」）偏轻的音量抬到正常语音水平。
+        # None/0/负值 = 关闭归一化。见 config.py normalizePeak 与 speak() 里的用法。
+        self._norm_peak = cfg.get("normalizePeak") or 0.0
 
     def name(self):
         return "本地神经音色（sherpa-onnx）"
@@ -156,6 +193,16 @@ class LocalEngine:
                 print(f"[系统之声] 本地合成异常（“{c}”偏短 {secs:.2f}s），本行改用 " + self.fallback.name())
                 self.fallback.speak(text)
                 return
+            # 逐句峰值归一化：MeloTTS 对孤字/短音节（尤其被逗号切出来单独合成的「叮」）
+            # 给的音量只有正常语音的 1/3~1/4（实测「叮」峰值 0.028 vs 正常语音约 0.10），
+            # 段首根本听不到。目标峰值 self._norm_peak（config.normalizePeak，默认 0.12 ≈
+            # 正常语音水平）：正文（本就 0.10 上下）几乎不动，只把偏轻的段抬上来匹配。
+            # gain 封顶 6x，防把近乎静音的噪声放大成怪声。目标远低于 1.0，绝不爆音。
+            peak = float(np.max(np.abs(samples)))
+            if self._norm_peak > 0 and peak > 1e-4:
+                gain = min(self._norm_peak / peak, 6.0)
+                if gain > 1.0:
+                    samples = samples * gain
             segs.append(samples)
             segs.append(np.zeros(int(sr * 0.15), dtype=np.float32))  # 段间停顿，模拟逗号
         if not segs:  # 整行没有可念的内容（全数字/符号），跳过
@@ -164,6 +211,13 @@ class LocalEngine:
         segs.append(np.zeros(int(sr * 0.4), dtype=np.float32))
         self._sd.play(np.concatenate(segs), sr)
         self._sd.wait()  # 同步等播完，保证队列串行
+
+    def stop(self):
+        """打断当前播放（barge-in）：sd.stop() 会让上面的 wait() 立刻返回。"""
+        try:
+            self._sd.stop()
+        except Exception:
+            pass
 
 
 class SapiEngine:
@@ -193,6 +247,11 @@ class SapiEngine:
     def speak(self, text):
         self._sp.Speak(text)
 
+    def stop(self):
+        # SAPI 的 Speak 同步阻塞、COM 对象绑在工作线程，跨线程打断不安全；
+        # 兜底引擎极少长时间占用，这里不主动打断。
+        pass
+
 
 # ——— 串行队列 ———
 class Speaker:
@@ -205,6 +264,9 @@ class Speaker:
     def __init__(self, cfg):
         self._cfg = cfg
         self._q = queue.Queue()
+        self._engine = None
+        self._drop_stale = cfg.get("dropStale", True)       # 丢弃念不完的积压，只留最新
+        self._interrupt = bool(cfg.get("interrupt", True))  # 新内容来了打断当前正在念的
         self._t = threading.Thread(target=self._worker, name="tts-worker", daemon=True)
         self._t.start()
 
@@ -213,7 +275,18 @@ class Speaker:
             return
         if self._cfg.get("dryRun"):  # 静默模式：只走流程不发声
             return
+        # 丢弃还没念的积压：语音比文字慢，攒着只会越拖越久，只留最新这句。
+        if self._drop_stale:
+            try:
+                while True:
+                    self._q.get_nowait()
+                    self._q.task_done()
+            except queue.Empty:
+                pass
         self._q.put(text)
+        # barge-in：打断当前正在念的旧内容，立刻转到最新，保证「活在当下」。
+        if self._interrupt and self._engine is not None:
+            self._engine.stop()
 
     # —— 内部 ——
     def _build_engine(self):
@@ -260,13 +333,13 @@ class Speaker:
 
         pythoncom.CoInitialize()  # 后台线程用 COM（SAPI）必需
         try:
-            engine = self._build_engine()
+            self._engine = self._build_engine()
             while True:
                 text = self._q.get()
                 if text is None:
                     break
                 try:
-                    engine.speak(self._apply_beep(text))
+                    self._engine.speak(self._apply_beep(text))
                 except Exception as e:
                     print(f"[系统之声] 朗读出错: {e}", file=sys.stderr)
                 finally:

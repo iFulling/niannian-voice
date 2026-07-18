@@ -16,6 +16,12 @@ CONFIG = {
     # 启动时是否朗读历史积压。默认否 —— 只念脚本启动之后 AI 说的新话。
     "speakBacklog": False,
 
+    # —— 朗读节奏（语音比文字慢，AI 话多时念不过来，攒着会越拖越久）——
+    # dropStale：丢弃还没念的积压，只保留最新一句。False = 有多少念多少（会持续滞后）。
+    "dropStale": True,
+    # interrupt：新内容一来就打断当前正在念的，立刻转到最新（最跟手）。False = 念完当前再切。
+    "interrupt": True,
+
     # 只打印不出声（端到端测试/调试用）。True = 走完全流程但不合成/播放。
     "dryRun": False,
 
@@ -43,6 +49,12 @@ CONFIG = {
     "localVoiceDir": "voices/vits-melo-tts-zh_en",
     "localSid": 0,      # 说话人 id（多说话人模型才有意义）
 
+    # 逐句峰值归一化目标（仅 local 引擎）。MeloTTS 对孤字/短音节（尤其被逗号切出来
+    # 单独合成的「叮」）给的音量只有正常语音的 1/3~1/4，段首根本听不到。每段合成后
+    # 把偏轻的抬到这个峰值（正常语音约 0.10，正文几乎不动，只把轻的抬上来匹配）。
+    # 嫌「叮」还是小就调大（如 0.18），嫌吵/底噪明显就调小；设 None/0 关闭归一化。
+    "normalizePeak": 0.2,
+
     # 语速。-10 ~ 10，0 是正常；3 = 略快。
     #   local：映射成 sherpa speed 倍率 = 1 + rate*0.05（3 → 1.15）
     #   sapi ：直接用作 SAPI 的 Rate
@@ -52,8 +64,10 @@ CONFIG = {
     # 慧慧 = 本地常见的中文女声。
     "voice": "Microsoft Huihui Desktop",
 
-    # 单次朗读最大字数，超了截断加「……」，防止一段超长输出念到天荒地老。
-    "maxLen": 220,
+    # 单次朗读最大字数，超了截断加「……」。None = 不截断，完整念。
+    # 「话太多念不过来」由 interrupt+dropStale 兜（新消息一来就打断旧的），
+    # 不靠截断——否则一条长回复会被砍在固定字数、后半段丢掉。
+    "maxLen": None,
 
     # 过滤：行内 `code` 怎么处理。"strip" 去反引号留文字 / "drop" 整段删 / "say" 念成「代码」
     "inlineCode": "strip",
