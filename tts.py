@@ -291,6 +291,24 @@ class Speaker:
     # —— 内部 ——
     def _build_engine(self):
         engine = (self._cfg.get("engine") or "local").lower()
+        if engine == "cosyvoice":
+            print("[系统之声] CosyVoice3 模型加载中…（首次约 33 秒，之后约 10 秒）")
+            try:
+                fb = None
+                try:
+                    fb = SapiEngine(self._cfg)  # 合成异常时的兜底
+                except Exception:
+                    fb = None
+                from cosyvoice_engine import CosyVoiceEngine
+                eng = CosyVoiceEngine(self._cfg, fallback=fb)
+                print("[系统之声] 引擎就绪：" + eng.name() +
+                      (f"（加载 {eng._load_secs:.1f}s）") + ("（含 SAPI 兜底）" if fb else "（无兜底）"))
+                return eng
+            except Exception as e:
+                print(f"[系统之声] CosyVoice3 加载失败（{e}），回落到 SAPI", file=sys.stderr)
+                eng = SapiEngine(self._cfg)
+                print("[系统之声] 引擎就绪：" + eng.name())
+                return eng
         if engine == "local":
             print("[系统之声] 模型加载中…（首次约 2 秒）")
             try:

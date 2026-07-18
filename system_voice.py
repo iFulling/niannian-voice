@@ -8,6 +8,15 @@ import sys
 import json
 import time
 
+# 控制台可能是 GBK 代码页（Windows 中文版默认 cp936），直接 print emoji/生僻字会抛
+# UnicodeEncodeError 整个进程崩掉（🔔「叮」就是触发点）。启动即把 stdout/stderr 重配成
+# UTF-8 且 errors="replace"：编不出的字符降级成占位符也绝不崩。Py3.7+ 支持 reconfigure。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass  # 被重定向到非 TextIO 对象时没有 reconfigure，忽略即可
+
 from config import CONFIG as cfg
 from filter import filter_text
 from tts import Speaker

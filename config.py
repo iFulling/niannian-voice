@@ -40,9 +40,22 @@ CONFIG = {
     "prefix": "宿主，",
 
     # —— TTS ——
-    # 引擎："local" = 本地 sherpa-onnx 神经音色（离线、音质好，模型常驻内存）
-    #       "sapi"  = Windows 自带离线音色（win32com 调 SAPI），local 加载失败时的兜底
-    "engine": "local",
+    # 引擎："cosyvoice" = CosyVoice3 本地神经音色（零样本音色克隆，音质最好，GPU 加速，
+    #                     模型常驻内存；首次加载约 33s，之后约 10s；需 .venv 环境）
+    #       "local" = 本地 sherpa-onnx 神经音色（离线、音质好、加载快，模型常驻内存）
+    #       "sapi"  = Windows 自带离线音色（win32com 调 SAPI），前两者加载失败时的兜底
+    "engine": "cosyvoice",
+
+    # —— CosyVoice3 引擎（engine="cosyvoice" 时生效）——
+    # 模型目录（相对路径按本文件所在目录解析）。
+    "cosyModelDir": "CosyVoice/pretrained_models/Fun-CosyVoice3-0.5B",
+    # CosyVoice 仓库根目录（需把 third_party/Matcha-TTS 加进 sys.path）。
+    "cosyRepoDir": "CosyVoice",
+    # 零样本音色克隆的参考音频 + 参考文本（决定"用谁的嗓子说话"）。
+    # 默认用仓库自带的女声样本；想换成自己的嗓子，把 wav 换掉、文本改成 wav 里念的内容。
+    # 参考文本前缀 "You are a helpful assistant.<|endofprompt|>" 是 CosyVoice3 的固定引导，保留。
+    "cosyPromptWav": "CosyVoice/asset/zero_shot_prompt.wav",
+    "cosyPromptText": "You are a helpful assistant.<|endofprompt|>希望你以后能够做的比我还好呦。",
 
     # local 引擎：音色模型目录（含 model.onnx / tokens.txt / lexicon.txt / dict 等）。
     # 相对路径按本文件所在目录解析。

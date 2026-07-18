@@ -1,6 +1,10 @@
 # —— 模型资源（很大，183M，别进仓库）——
 voices/
 
+# —— CosyVoice3 引擎：独立仓库 + 大模型，均不进本仓库 ——
+CosyVoice/
+pretrained_models/
+
 # —— Node 旧版遗留 ——
 node_modules/
 
@@ -11,7 +15,9 @@ node_modules/
 __pycache__/
 *.py[cod]
 .venv/
+.venv-cosy/
 venv/
+pip-*.log
 
 # —— 合成产物 / 临时音频 ——
 *.wav
