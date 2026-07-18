@@ -1,0 +1,173 @@
+#!/usr/bin/env python
+# 系统之声 —— 主程序（Python 原生单进程）
+# 监控 Claude Code 最新会话日志（JSONL），出现新的 assistant 文本就过滤后朗读。
+# 由 system-voice.js 移植：tail 逻辑、去重键、backlog 静默登记一一对齐。
+
+import os
+import sys
+import json
+import time
+
+from config import CONFIG as cfg
+from filter import filter_text
+from tts import Speaker
+
+
+# ---- 定位会话日志目录 ----
+def projects_root():
+    return cfg.get("projectsRoot") or os.path.join(os.path.expanduser("~"), ".claude", "projects")
+
+
+# 递归找出所有 .jsonl，返回 [(file, mtime)]
+def list_jsonl(root):
+    out = []
+    try:
+        entries = list(os.scandir(root))
+    except OSError:
+        return out
+    for d in entries:
+        if d.is_dir():
+            if cfg.get("projectDir") and d.name != cfg.get("projectDir"):
+                continue
+            try:
+                subs = os.listdir(d.path)
+            except OSError:
+                continue
+            for f in subs:
+                if f.endswith(".jsonl"):
+                    fp = os.path.join(d.path, f)
+                    try:
+                        out.append((fp, os.stat(fp).st_mtime))
+                    except OSError:
+                        pass
+        elif d.name.endswith(".jsonl"):
+            try:
+                out.append((d.path, os.stat(d.path).st_mtime))
+            except OSError:
+                pass
+    return out
+
+
+# 挑 mtime 最新的会话文件（= 当前正在聊的那个）
+def pick_latest():
+    allf = list_jsonl(projects_root())
+    if not allf:
+        return None
+    allf.sort(key=lambda x: x[1], reverse=True)
+    return allf[0][0]
+
+
+# ---- 从一行 JSONL 里抽 assistant 的 text 块 ----
+# 返回 [(key, text)]；非 assistant / 无 text 返回 []
+def extract_texts(line):
+    try:
+        ev = json.loads(line)
+    except (ValueError, TypeError):
+        return []  # 容错：半截行 / 损坏行直接跳过
+    if not isinstance(ev, dict) or ev.get("type") != "assistant" or not ev.get("message"):
+        return []
+    content = ev["message"].get("content")
+    if not isinstance(content, list):
+        return []
+    uuid = ev.get("uuid") or ""
+    texts = []
+    for i, b in enumerate(content):
+        if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str):
+            # 同一事件可能有多个 text 块，用 uuid#i 做唯一键
+            texts.append((f"{uuid}#{i}", b["text"]))
+    return texts
+
+
+# 截断超长文本
+def clamp(s, mx):
+    if not mx or len(s) <= mx:
+        return s
+    return s[:mx].rstrip() + "……"
+
+
+# ---- 监控器：持有 tail 状态（去重集合 / 当前文件 / 字节偏移 / 半行缓冲）----
+class Monitor:
+    def __init__(self, speaker):
+        self.speaker = speaker
+        self.spoken = set()        # 已念过的 key，去重
+        self.current_file = None
+        self.offset = 0            # 已读到的字节位置（tail）
+        self.carry = ""            # 跨读的半截行缓冲
+
+    def process_chunk(self, chunk, silent):
+        data = self.carry + chunk
+        lines = data.split("\n")
+        self.carry = lines.pop()   # 最后一段可能不完整，留到下次
+        for line in lines:
+            line = line.rstrip("\r")   # 兼容 \r\n
+            if not line.strip():
+                continue
+            for key, text in extract_texts(line):
+                if key in self.spoken:
+                    continue
+                self.spoken.add(key)
+                if silent:             # backlog 静默模式：登记但不念
+                    continue
+                clean = clamp(filter_text(text, cfg), cfg.get("maxLen"))
+                if not clean:
+                    continue
+                line2 = (cfg.get("prefix") or "") + clean
+                print("\n🔔 叮——")
+                print("🔊 「" + line2 + "」")
+                self.speaker.speak(line2)
+
+    def read_new(self, file, silent):
+        try:
+            size = os.path.getsize(file)
+        except OSError:
+            return
+        # 文件被截断/轮转：重置
+        if size < self.offset:
+            self.offset = 0
+            self.carry = ""
+        if size == self.offset:
+            return
+        try:
+            with open(file, "rb") as f:
+                f.seek(self.offset)
+                data = f.read(size - self.offset)
+        except OSError:
+            return
+        self.offset = size
+        self.process_chunk(data.decode("utf-8", errors="replace"), silent)
+
+    def tick(self):
+        latest = pick_latest()
+        if not latest:
+            return
+        if latest != self.current_file:
+            # 切到新会话文件
+            self.current_file = latest
+            self.carry = ""
+            self.offset = 0
+            print("\n[系统之声] 已锁定最新会话：" + os.path.basename(latest))
+            # speakBacklog=True 念历史积压；否则静默登记已有内容，只念之后的新话
+            self.read_new(latest, silent=not cfg.get("speakBacklog"))
+            return
+        self.read_new(latest, silent=False)
+
+
+def main():
+    print("[系统之声] 正在监听 Claude Code 会话…")
+    print("[系统之声] 日志目录：" + projects_root())
+    speaker = Speaker(cfg)          # 启动工作线程 + 后台加载模型
+    mon = Monitor(speaker)
+    if not pick_latest():
+        print("[系统之声] 暂未找到会话日志（*.jsonl），等待中…")
+    interval = cfg.get("pollInterval", 400) / 1000.0
+    try:
+        while True:
+            mon.tick()
+            time.sleep(interval)
+    except KeyboardInterrupt:
+        print("\n[系统之声] 再见。")
+        sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

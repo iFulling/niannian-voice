@@ -1,0 +1,69 @@
+# 系统之声 —— 过滤逻辑回归测试
+# 运行：python filter_test.py
+# 由 filter.test.js 移植，验收 filter.py 的正则与 JS 版等价。
+
+from filter import filter_text, is_noise_line
+
+_pass = 0
+_fail = 0
+
+
+def eq(name, actual, expected):
+    global _pass, _fail
+    if actual == expected:
+        _pass += 1
+    else:
+        _fail += 1
+        print(f"✗ {name}")
+        print(f"    期望: {expected!r}")
+        print(f"    实际: {actual!r}")
+
+
+# —— 代码块 ——
+eq("代码块整段去掉", filter_text("```js\nconst x = 1;\n```\n这段不该念。"), "这段不该念。")
+eq("未闭合围栏后文本一并丢弃", filter_text("```\nnode --check foo.js\n后文本"), "")
+
+# —— 行内代码三种模式 ——
+# 注：* 作为 markdown 符号会被去掉（朗读不该念「星号」），空白最终压成单空格
+eq("行内代码 strip 留文字", filter_text("方案是 tail `*.jsonl` 最稳。"), "方案是 tail .jsonl 最稳。")
+eq("行内代码 drop 去掉", filter_text("方案是 tail `*.jsonl` 最稳。", {"inlineCode": "drop"}), "方案是 tail 最稳。")
+eq("行内代码 say 念代码", filter_text("方案是 `x` 最稳。", {"inlineCode": "say"}), "方案是 （代码） 最稳。")
+
+# —— markdown 结构 ——
+eq("粗体", filter_text("叫**系统之声**的项目"), "叫系统之声的项目")
+eq("斜体", filter_text("这是*重点*内容"), "这是重点内容")
+eq("链接留文字", filter_text("详见 [README](README.md) 说明"), "详见 README 说明")
+eq("图片去掉", filter_text("看图 ![alt](a.png) 结束"), "看图 结束")
+eq("标题/列表结构符", filter_text("# 标题\n## 二级\n- 项一\n1. 有序"), "标题 二级 项一 有序")
+
+# —— 表格：整段丢弃（数据念出来是噪音）——
+eq("表格整段丢弃", filter_text("| 方案 | 难度 |\n|------|------|\n| tail | 低 |"), "")
+eq("正文双竖线不整行丢弃", filter_text("可以用 `a || b` 判断"), "可以用 a b 判断")
+
+# —— 符号 / 路径（真实使用暴露的噪音）——
+eq("emoji 去掉", filter_text("全部完成 ✅ 收工"), "全部完成 收工")
+eq("箭头去掉", filter_text("本地 → 云端 都行"), "本地 云端 都行")
+eq("行内路径去掉", filter_text("放到 voices/vits-melo 目录"), "放到 目录")
+
+# —— 整行噪音 ——
+eq("纯 URL 丢弃", filter_text("https://example.com/foo"), "")
+eq("纯 Windows 路径丢弃", filter_text(r"C:\Users\iFulling\.claude\projects"), "")
+eq("纯 Unix 路径丢弃", filter_text("/usr/local/bin/node"), "")
+eq("纯相对路径丢弃", filter_text("./src/foo.js"), "")
+eq("纯 JSON 行丢弃", filter_text('{"type":"assistant"}'), "")
+
+# —— 组合 ——
+eq(
+    "混合段落",
+    filter_text("首选**方案①**：读 `*.jsonl` 文件最稳，详见 [说明](README.md)。"),
+    "首选方案①：读 .jsonl 文件最稳，详见 说明。",
+)
+eq("空输入", filter_text(""), "")
+eq("纯代码块 -> 空", filter_text("```\nfoo\n```"), "")
+
+# —— is_noise_line 直测 ——
+eq("is_noise_line 空行", is_noise_line("   "), True)
+eq("is_noise_line 正常句", is_noise_line("这是一句话"), False)
+
+print(f"\n通过 {_pass}，失败 {_fail}")
+raise SystemExit(1 if _fail else 0)

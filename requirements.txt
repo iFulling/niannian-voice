@@ -1,0 +1,10 @@
+# 系统之声 —— Python 依赖
+# 装：pip install -r requirements.txt
+#
+# 注：sherpa-onnx 的本地音色模型不在 pip 里，需另外下载放到 voices/<音色名>/
+#     （见 README）。这里只锁 Python 库。
+
+sherpa-onnx>=1.13.4   # 本地神经 TTS 合成
+sounddevice>=0.4      # 直接播放采样（无临时文件）
+numpy>=1.24           # 采样数组
+pywin32>=306          # SAPI 兜底（win32com 进程内调 SAPI.SpVoice）
