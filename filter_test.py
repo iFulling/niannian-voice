@@ -29,6 +29,12 @@ eq("行内代码 strip 留文字", filter_text("方案是 tail `*.jsonl` 最稳�
 eq("行内代码 drop 去掉", filter_text("方案是 tail `*.jsonl` 最稳。", {"inlineCode": "drop"}), "方案是 tail 最稳。")
 eq("行内代码 say 念代码", filter_text("方案是 `x` 最稳。", {"inlineCode": "say"}), "方案是（代码）最稳。")
 
+# —— 行内代码 smart 模式：标识符拆词念、含符号的念「代码」 ——
+eq("smart 标识符拆词", filter_text("改 `extract_texts` 函数", {"inlineCode": "smart"}), "改 extract texts 函数")
+eq("smart 驼峰拆词", filter_text("看 `dropStale` 配置", {"inlineCode": "smart"}), "看 drop Stale 配置")
+eq("smart 含符号念代码", filter_text('绑死 `type=="x"` 判断', {"inlineCode": "smart"}), "绑死代码判断")
+eq("smart 文件名念代码", filter_text("在 `a.py` 里", {"inlineCode": "smart"}), "在代码里")
+
 # —— markdown 结构 ——
 eq("粗体", filter_text("叫**系统之声**的项目"), "叫系统之声的项目")
 eq("斜体", filter_text("这是*重点*内容"), "这是重点内容")
@@ -57,6 +63,10 @@ eq("无扩展名裸目录保留", filter_text("放到 voices/vits-melo 目录"),
 eq("日期不当路径剥", filter_text("会议 3/15 号"), "会议 3/15 号")
 eq("分数不当路径剥", filter_text("比例 1/2 开"), "比例 1/2 开")
 eq("缩写不当路径剥", filter_text("参数 N/A 哦"), "参数 N/A 哦")
+eq("邮箱替换成邮箱地址", filter_text("邮箱：ifulling@163.com，用于提交"), "邮箱：邮箱地址，用于提交")
+eq("裸域名念网址", filter_text("访问 github.com 看看"), "访问网址看看")
+eq("URL 念网址", filter_text("打开 https://example.com/a 页面"), "打开网址页面")
+eq("小数不误当域名", filter_text("版本 3.14 稳定"), "版本 3.14 稳定")
 
 # —— 整行噪音 ——
 eq("纯 URL 丢弃", filter_text("https://example.com/foo"), "")

@@ -98,6 +98,7 @@ CONFIG = {
     # 不靠截断——否则一条长回复会被砍在固定字数、后半段丢掉。
     "maxLen": None,
 
-    # 过滤：行内 `code` 怎么处理。"strip" 去反引号留文字 / "drop" 整段删 / "say" 念成「代码」
-    "inlineCode": "strip",
+    # 过滤：行内 `code` 怎么念。"smart" 智能（标识符拆词念、含符号的念「代码」，推荐）/
+    # "strip" 去反引号留原文 / "drop" 整段删 / "say" 一律念「代码」
+    "inlineCode": "smart",
 }

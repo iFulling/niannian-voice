@@ -34,6 +34,20 @@ _INLINE_PATH = re.compile(
 _CJK = r"一-鿿　-〿＀-￯"
 _CJK_GAP = re.compile(rf"(?<=[{_CJK}]) +(?=[{_CJK}])")
 
+# 邮箱地址：逐字念是「i f u at 一百六十三 dot com」的乱码（里头数字会被读成整数、.com 还会被
+# 分句从点处切开），整体替换成「邮箱地址」四个字，干净明了。
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+# 网址/域名：带协议的 URL（http(s)://…），或裸域名（字母数字 + 常见顶级域结尾）。逐字念是
+# 「h t t p 冒号斜杠」或「x 点 com」的乱码、点还会被分句切开，整体替换成「网址」。TLD 后用
+# (?![a-zA-Z]) 收尾——既兼容中文紧贴（github.com看），又避开 .commit 这类词；也不误伤 3.14
+# （14 不是白名单 TLD）。放在邮箱替换之后（邮箱已先摘走）。
+_URL = re.compile(
+    r"https?://\S+"
+    r"|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*"
+    r"\.(?:com|cn|net|org|io|gov|edu|co|me|xyz|top|vip|info|app|dev)(?![A-Za-z])(?:/\S*)?"
+)
+
 
 def is_noise_line(line):
     """整行判定：纯 URL / 纯路径 / 纯 JSON 片段这类不适合朗读的行，整行丢掉。"""
@@ -56,6 +70,22 @@ def is_noise_line(line):
     return False
 
 
+# 行内代码 `code` 的「智能」朗读（inlineCode="smart"）：纯标识符（字母/数字/下划线）拆成空格
+# 好念（extract_texts → extract texts、dropStale → drop Stale）；含符号的（==、括号、点号、
+# 路径斜杠等）念不出、统一念「代码」，避免把「type 等于等于 assistant」这种乱码读出来。
+_IDENT = re.compile(r"[A-Za-z0-9_]+")
+
+
+def _readable_code(m):
+    c = m.group(1).strip()
+    if not c:
+        return ""
+    if _IDENT.fullmatch(c):
+        w = c.replace("_", " ")                            # 下划线转空格
+        return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", w)   # 驼峰转空格
+    return "代码"
+
+
 def clean_inline(line, inline_code):
     """单行内联清洗：去掉 markdown 符号，展开链接，处理行内代码。"""
     s = line
@@ -70,6 +100,9 @@ def clean_inline(line, inline_code):
         s = re.sub(r'`[^`]*`', '', s)
     elif inline_code == 'say':
         s = re.sub(r'`[^`]*`', '（代码）', s)
+    elif inline_code == 'smart':
+        # 智能：标识符拆词念、含符号的念「代码」（见 _readable_code）
+        s = re.sub(r'`([^`]*)`', _readable_code, s)
     else:
         # strip：去反引号留文字
         s = re.sub(r'`([^`]*)`', r'\1', s)
@@ -85,6 +118,10 @@ def clean_inline(line, inline_code):
     s = re.sub(r'^\s*[-*+]\s+', '', s)
     s = re.sub(r'^\s*\d+\.\s+', '', s)
 
+    # 邮箱地址整体替换成「邮箱地址」（逐字念全是乱码，见 _EMAIL）
+    s = _EMAIL.sub('邮箱地址', s)
+    # 网址/域名整体替换成「网址」（http(s):// 或裸域名，见 _URL；邮箱已先摘走）
+    s = _URL.sub('网址', s)
     # 行内路径 / 含斜杠的代码味串（如 voices/vits-melo、a/b/c.py）整段剥掉
     s = _INLINE_PATH.sub('', s)
 
