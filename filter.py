@@ -81,6 +81,11 @@ def _readable_code(m):
     if not c:
         return ""
     if _IDENT.fullmatch(c):
+        # commit hash / 长编号这种念不出的乱串（含 4 位以上连续数字、或 7 位以上字母数字
+        # 混合）念出来是「三百一十 da 九 b」的天书 → 念「代码」；mp3/utf8/sha256/extract_texts
+        # 这些短的、可读的照旧拆词或保留。
+        if re.search(r"\d{4,}", c) or (len(c) >= 7 and re.search(r"[A-Za-z]", c) and re.search(r"\d", c)):
+            return "代码"
         w = c.replace("_", " ")                            # 下划线转空格
         return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", w)   # 驼峰转空格
     return "代码"

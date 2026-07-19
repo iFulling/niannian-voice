@@ -34,6 +34,9 @@ eq("smart 标识符拆词", filter_text("改 `extract_texts` 函数", {"inlineCo
 eq("smart 驼峰拆词", filter_text("看 `dropStale` 配置", {"inlineCode": "smart"}), "看 drop Stale 配置")
 eq("smart 含符号念代码", filter_text('绑死 `type=="x"` 判断', {"inlineCode": "smart"}), "绑死代码判断")
 eq("smart 文件名念代码", filter_text("在 `a.py` 里", {"inlineCode": "smart"}), "在代码里")
+eq("smart hash 念代码", filter_text("提交 `310da9b` 那批", {"inlineCode": "smart"}), "提交代码那批")
+eq("smart 长数字念代码", filter_text("编号 `3260246` 很长", {"inlineCode": "smart"}), "编号代码很长")
+eq("smart 短字母数字保留", filter_text("格式 `mp3` 和 `utf8` 呢", {"inlineCode": "smart"}), "格式 mp3 和 utf8 呢")
 
 # —— markdown 结构 ——
 eq("粗体", filter_text("叫**系统之声**的项目"), "叫系统之声的项目")
