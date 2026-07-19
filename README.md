@@ -1,71 +1,115 @@
-# 系统之声（System Voice）
+# 念念
 
-> 「叮，宿主，我会按已确认的主从结构推进……」
+> 「叮，宿主——」
 
-把 AI 编程助手（Claude Code）的输出**实时朗读**出来，模拟网文里「系统 → 宿主」的播报体验。你写代码时，AI 说的每一句话都会被念出来，像随身挂着一个系统面板。
+把 AI 编程助手（Claude Code）的每句回复，实时**念**给你听。你写代码，它在耳边轻声读出 AI 说的话，像随身带了个会说话的小助理。
+
+音色用 CosyVoice3 神经克隆——给它一段人声，它就用那个嗓子说话。
 
 ---
 
-## 怎么跑
+## 特性
+
+- **实时朗读** —— 监听 Claude Code 会话日志，AI 一说话就念。
+- **音色克隆** —— CosyVoice3 零样本克隆，一段参考音频就能换嗓子。
+- **语气可调** —— 一句自然语言指令控制语气 / 情感 / 语速（instruct 模式）。
+- **念得干净** —— 自动剥掉代码块 / 表格 / 路径；行内代码、邮箱、网址、commit hash 也弱化成人话，不念乱码。
+- **稳** —— RL 强化版模型 + 合并短句，减少吞字 / 杂音 / 音色飘。
+- **三引擎可切** —— CosyVoice3（音质最好）/ sherpa-onnx（离线快）/ Windows SAPI（兜底），失败自动降级，绝不丢话。
+- **纯 Python 单进程** —— 无子进程、无临时文件，模型常驻内存。
+
+---
+
+## 安装
+
+### 1. 基础依赖
 
 ```
-pip install -r requirements.txt      # sherpa-onnx / sounddevice / numpy / pywin32
+pip install -r requirements.txt
+```
+
+### 2. CosyVoice3 引擎（默认，音质最好）
+
+念念默认用 CosyVoice3，需要额外准备：
+
+- 把 [CosyVoice 官方仓库](https://github.com/FunAudioLLM/CosyVoice) 克隆到项目下的 `CosyVoice/`，装它的依赖（可参考 `requirements-cosyvoice.txt`）。
+- 下载模型 `Fun-CosyVoice3-0.5B` 到 `CosyVoice/pretrained_models/`。
+
+> 不想折腾 CosyVoice3？把 `config.py` 里的 `engine` 改成 `"local"`（sherpa-onnx，需下载 MeloTTS 模型到 `voices/`）或 `"sapi"`（Windows 自带，零配置）。
+
+### 3. 参考音频（你的嗓子）
+
+CosyVoice3 靠一段参考音频克隆音色。**自备一段 3~10 秒、干净的单人声 wav**，放到项目根，改 `config.py`：
+
+```python
+"cosyPromptWav": "你的音频.wav",
+"cosyPromptText": "You are a helpful assistant.<|endofprompt|>音频里念的那句话",
+```
+
+> 仓库不含作者本人的声音样本，请用自己的声音（或任意授权音频）。
+
+---
+
+## 运行
+
+```
 python system_voice.py
 ```
 
-启动后常驻监听最新的 Claude Code 会话，AI 一说话就念。首次会加载本地音色模型（约 2 秒），之后模型常驻内存，每句合成很快。`Ctrl+C` 退出。
-
-> 本地音色模型（sherpa-onnx MeloTTS）不在 pip 里，需自行下载后放到 `voices/<音色名>/`，默认 `voices/vits-melo-tts-zh_en/`（含 `model.onnx` / `tokens.txt` / `lexicon.txt` / `dict/`）。
+常驻监听最新的 Claude Code 会话，AI 一说话就念。首次加载模型稍慢，之后常驻内存。`Ctrl+C` 退出。
 
 ---
 
 ## 架构
 
-一个常驻 Python 进程，全程 in-process —— **无子进程、无 PowerShell、无临时文件**：
+一个常驻 Python 进程，全程 in-process：
 
-1. **拿文本** —— tail Claude Code 会话日志 JSONL（`~/.claude/projects/<项目>/*.jsonl`），挑 mtime 最新的那个（= 你正在聊的会话），按字节偏移读新增的 assistant 文本块。`system_voice.py`
-2. **过滤** —— 剔除围栏代码块、行内 code、纯 JSON / 路径 / URL、markdown 符号，只留能念的人话。`filter.py`
-3. **朗读** —— 合成 + 播放，工作线程串行队列，一句念完再念下一句。`tts.py`
+```
+~/.claude/projects/**/*.jsonl（挑 mtime 最新 = 你正在聊的会话）
+   │ tail 新增的 assistant 文本块
+   ▼
+system_voice.py   抽取 → 去重
+   ▼
+filter.py         markdown → 可朗读的人话
+   ▼
+tts.py            串行队列（新内容来了打断旧的、丢弃念不完的积压）
+   ▼
+引擎.speak()      分句 → 合成 → 播放
+```
 
 ### 朗读引擎
 
 | 引擎 | 音质 | 联网 | 说明 |
-|------|------|------|------|
-| **local**（默认，sherpa-onnx） | 自然 | 否 | 本地 MeloTTS 神经音色，模型常驻内存，sounddevice 直接播采样 |
-| **sapi**（兜底） | 机器音 | 否 | Windows 自带音色（win32com 调 SAPI），本地模型缺失 / 某句合成塌陷时自动接管 |
+|---|---|---|---|
+| **cosyvoice**（默认） | 最好 | 否 | CosyVoice3 神经音色克隆，GPU 加速，支持语气指令 |
+| **local** | 好 | 否 | sherpa-onnx MeloTTS，离线、加载快 |
+| **sapi**（兜底） | 机器音 | 否 | Windows 自带音色，前两者加载失败 / 某句合成异常时自动接管 |
 
-**可靠性处理**：本地模型对极少数字符串会「合成塌陷」——吐出近乎空的音频（尤其是带句号的单句）。两道防线：
-1. 按标点**分句合成再拼接** —— 分句时句末标点被剥掉，正好绕开塌陷的触发点，治好绝大多数情况；
-2. **截断检测** —— 某段时长远短于字数应有的，判为塌陷，整行回落 SAPI，绝不丢话。
+### 念得干净（filter.py）
+
+把 AI 的 markdown 洗成人话：
+
+- 剥掉围栏代码块、表格、图片、纯 URL / 路径行；
+- 行内代码智能处理——标识符拆词念（`extract_texts` → 「extract texts」），含符号的念「代码」（`type=="x"` 这种不念成「等于等于」）；
+- 邮箱 → 「邮箱地址」，网址 / 域名 → 「网址」，commit hash / 长编号 → 「代码」；
+- 日期 `3/15`、分数 `1/2`、小数 `3.14` 照常读，不误伤。
 
 ---
 
 ## 配置
 
-全部可调项集中在 `config.py`：引擎、音色目录、语速、「叮」提示音（`voice` 本人念 / `sound` 系统铃 / `tone` 蜂鸣）、台词前缀、过滤强度、朗读上限、轮询间隔……改这里就行，不用动主程序。
+全部集中在 `config.py`，改这里就行，不用动主程序：引擎、参考音频、语气指令（`cosyInstruct`）、稳定性（`cosyUseRL` / `cosyMinClause`）、「叮」提示音、台词前缀、过滤强度、轮询间隔……
 
 ---
 
 ## 测试
 
 ```
-python filter_test.py     # 过滤逻辑回归（正则等价性）
+python filter_test.py     # 过滤逻辑回归测试
 ```
 
 ---
 
-## 里程碑
+## License
 
-- [x] **M1** 最小原型：tail JSONL + 过滤 + 朗读
-- [x] **M2** 体验优化：「叮」提示音 + 台词前缀 + 去重 + 长度控制
-- [x] **M3** 音质升级：本地 sherpa-onnx 神经音色（离线、自然），带分句 + 截断兜底
-- [ ] **M4**（可选）覆盖独立桌面 App（Claude Desktop / Codex）：OCR / UI Automation
-
-> 早期版本用 Node.js 主程序 + PowerShell/edge-tts；因两个真正的 TTS 引擎本就是 Python 库，
-> 后重写为单一常驻 Python 进程（模型只加载一次，全程 in-process）。JS 版见 git 历史。
-
-## 已知问题
-
-- **JSONL 格式**可能随 Claude Code 版本变化，解析已做容错。
-- **过滤规则**难做到完美，代码 / 人话边界偶尔模糊。
-- **本地模型**对个别字符串合成不稳，已用分句 + SAPI 兜底兜住。
+[MIT](LICENSE) © iFulling

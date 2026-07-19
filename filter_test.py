@@ -1,4 +1,4 @@
-# 系统之声 —— 过滤逻辑回归测试
+# 念念 —— 过滤逻辑回归测试
 # 运行：python filter_test.py
 # 由 filter.test.js 移植，验收 filter.py 的正则与 JS 版等价。
 
@@ -39,7 +39,7 @@ eq("smart 长数字念代码", filter_text("编号 `3260246` 很长", {"inlineCo
 eq("smart 短字母数字保留", filter_text("格式 `mp3` 和 `utf8` 呢", {"inlineCode": "smart"}), "格式 mp3 和 utf8 呢")
 
 # —— markdown 结构 ——
-eq("粗体", filter_text("叫**系统之声**的项目"), "叫系统之声的项目")
+eq("粗体", filter_text("叫**念念**的项目"), "叫念念的项目")
 eq("斜体", filter_text("这是*重点*内容"), "这是重点内容")
 eq("链接留文字", filter_text("详见 [README](README.md) 说明"), "详见 README 说明")
 eq("图片去掉", filter_text("看图 ![alt](a.png) 结束"), "看图结束")

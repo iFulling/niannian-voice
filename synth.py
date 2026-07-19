@@ -1,4 +1,4 @@
-# 系统之声 —— sherpa-onnx 本地神经 TTS 合成 CLI（一次性生成 wav，用于测试/离线导出）
+# 念念 —— sherpa-onnx 本地神经 TTS 合成 CLI（一次性生成 wav，用于测试/离线导出）
 # 主程序不再调它（改为 tts.py 里模型常驻）；建模逻辑与 tts.py 共用 load_local_tts。
 #
 # 用法：

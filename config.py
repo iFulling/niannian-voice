@@ -1,4 +1,4 @@
-# 系统之声 —— 配置
+# 念念 —— 配置
 # 改这里就能调行为，不用动主程序。consumers: from config import CONFIG as cfg
 
 CONFIG = {
@@ -62,7 +62,7 @@ CONFIG = {
     # 语速/方言，音色仍来自 cosyPromptWav；留空 → 纯 zero-shot 克隆（音色和语气都随参考音频）。
     # 只写指令本身，前缀 "You are a helpful assistant." 和结尾 "<|endofprompt|>" 由引擎自动补。
     # 例："请用自然亲切的语气说" / "请用活泼一点的语气说" / "请用尽可能快的语速说"。
-    "cosyInstruct": "请用自然亲切的语气说",
+    "cosyInstruct": "请用活泼一点的语气说",
 
     # 用 RL 强化版 LLM（llm.rl.pt）。True = 用 RL 版（官方评测错字更少、更稳，推荐）；
     # False = 用 base 版（llm.pt）。只换 LLM 权重、flow/hift 不动，加载时多花约 1~2s。

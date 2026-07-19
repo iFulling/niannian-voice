@@ -1,4 +1,4 @@
-# 系统之声 —— 朗读引擎（Python 原生，全程 in-process，无子进程/无 PowerShell/无临时文件）
+# 念念 —— 朗读引擎（Python 原生，全程 in-process，无子进程/无 PowerShell/无临时文件）
 # 两套引擎，靠 cfg["engine"] 切换：
 #   "local" —— sherpa-onnx 本地神经音色，模型常驻内存，sounddevice 直接播采样
 #   "sapi"  —— Windows 自带离线 TTS（win32com 调 SAPI.SpVoice），local 不可用时兜底
@@ -192,7 +192,7 @@ class LocalEngine:
             # ≥4 个中文字却明显偏短（< 一半）判为合成塌陷，整行回落兜底（不半句本地半句 SAPI）。
             n = len(_CJK.findall(c))
             if self.fallback is not None and n >= 4 and secs < 0.5 * n * self._per_char:
-                print(f"[系统之声] 本地合成异常（“{c}”偏短 {secs:.2f}s），本行改用 " + self.fallback.name())
+                print(f"[念念] 本地合成异常（“{c}”偏短 {secs:.2f}s），本行改用 " + self.fallback.name())
                 self.fallback.speak(text)
                 return
             # 逐句峰值归一化：MeloTTS 对孤字/短音节（尤其被逗号切出来单独合成的「叮」）
@@ -294,7 +294,7 @@ class Speaker:
     def _build_engine(self):
         engine = (self._cfg.get("engine") or "local").lower()
         if engine == "cosyvoice":
-            print("[系统之声] CosyVoice3 模型加载中…（首次约 33 秒，之后约 10 秒）")
+            print("[念念] CosyVoice3 模型加载中…（首次约 33 秒，之后约 10 秒）")
             try:
                 fb = None
                 try:
@@ -303,17 +303,17 @@ class Speaker:
                     fb = None
                 from cosyvoice_engine import CosyVoiceEngine
                 eng = CosyVoiceEngine(self._cfg, fallback=fb)
-                print("[系统之声] 引擎就绪：" + eng.name() +
+                print("[念念] 引擎就绪：" + eng.name() +
                       (f"（加载 {eng._load_secs:.1f}s+预热 {eng._warm_secs:.1f}s）") +
                       ("（含 SAPI 兜底）" if fb else "（无兜底）"))
                 return eng
             except Exception as e:
-                print(f"[系统之声] CosyVoice3 加载失败（{e}），回落到 SAPI", file=sys.stderr)
+                print(f"[念念] CosyVoice3 加载失败（{e}），回落到 SAPI", file=sys.stderr)
                 eng = SapiEngine(self._cfg)
-                print("[系统之声] 引擎就绪：" + eng.name())
+                print("[念念] 引擎就绪：" + eng.name())
                 return eng
         if engine == "local":
-            print("[系统之声] 模型加载中…（首次约 2 秒）")
+            print("[念念] 模型加载中…（首次约 2 秒）")
             try:
                 fb = None
                 try:
@@ -321,12 +321,12 @@ class Speaker:
                 except Exception:
                     fb = None
                 eng = LocalEngine(self._cfg, fallback=fb)
-                print("[系统之声] 引擎就绪：" + eng.name() + ("（含 SAPI 兜底）" if fb else "（无兜底）"))
+                print("[念念] 引擎就绪：" + eng.name() + ("（含 SAPI 兜底）" if fb else "（无兜底）"))
                 return eng
             except Exception as e:
-                print(f"[系统之声] 本地模型加载失败（{e}），回落到 SAPI", file=sys.stderr)
+                print(f"[念念] 本地模型加载失败（{e}），回落到 SAPI", file=sys.stderr)
         eng = SapiEngine(self._cfg)
-        print("[系统之声] 引擎就绪：" + eng.name())
+        print("[念念] 引擎就绪：" + eng.name())
         return eng
 
     def _apply_beep(self, text):
@@ -366,7 +366,7 @@ class Speaker:
                 try:
                     self._engine.speak(self._apply_beep(text))
                 except Exception as e:
-                    print(f"[系统之声] 朗读出错: {e}", file=sys.stderr)
+                    print(f"[念念] 朗读出错: {e}", file=sys.stderr)
                 finally:
                     self._q.task_done()
         finally:

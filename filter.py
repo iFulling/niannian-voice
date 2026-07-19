@@ -1,4 +1,4 @@
-# 系统之声 —— 文本过滤
+# 念念 —— 文本过滤
 # 把 AI 的 markdown 输出洗成「人话」，剔除代码/结构/符号，只留能念的自然语言。
 # 由 filter.js 逐条移植（JS 正则 → Python re），行为对齐 filter_test.py。
 

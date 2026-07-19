@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-# 系统之声 —— 主程序（Python 原生单进程）
+# 念念 —— 主程序（Python 原生单进程）
 # 监控 Claude Code 最新会话日志（JSONL），出现新的 assistant 文本就过滤后朗读。
 # 由 system-voice.js 移植：tail 逻辑、去重键、backlog 静默登记一一对齐。
 
@@ -175,7 +175,7 @@ class Monitor:
             self.current_file = latest
             self.carry = ""
             self.offset = 0
-            print("\n[系统之声] 已锁定最新会话：" + os.path.basename(latest))
+            print("\n[念念] 已锁定最新会话：" + os.path.basename(latest))
             # speakBacklog=True 念历史积压；否则静默登记已有内容，只念之后的新话
             self.read_new(latest, silent=not cfg.get("speakBacklog"))
             return
@@ -183,19 +183,19 @@ class Monitor:
 
 
 def main():
-    print("[系统之声] 正在监听 Claude Code 会话…")
-    print("[系统之声] 日志目录：" + projects_root())
+    print("[念念] 正在监听 Claude Code 会话…")
+    print("[念念] 日志目录：" + projects_root())
     speaker = Speaker(cfg)          # 启动工作线程 + 后台加载模型
     mon = Monitor(speaker)
     if not pick_latest():
-        print("[系统之声] 暂未找到会话日志（*.jsonl），等待中…")
+        print("[念念] 暂未找到会话日志（*.jsonl），等待中…")
     interval = cfg.get("pollInterval", 400) / 1000.0
     try:
         while True:
             mon.tick()
             time.sleep(interval)
     except KeyboardInterrupt:
-        print("\n[系统之声] 再见。")
+        print("\n[念念] 再见。")
         sys.exit(0)
 
 

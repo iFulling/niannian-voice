@@ -1,4 +1,4 @@
-# 系统之声 —— CosyVoice3 本地神经音色引擎（zero-shot 声音克隆）
+# 念念 —— CosyVoice3 本地神经音色引擎（zero-shot 声音克隆）
 #
 # 与 tts.py 里的 LocalEngine（sherpa-onnx）接口对齐：name() / speak(text) / stop()，
 # 复用同一套分句、峰值归一化、sounddevice 串行播放框架，只把「合成内核」换成 CosyVoice3。
@@ -152,7 +152,7 @@ class CosyVoiceEngine:
                     m.llm.to(m.device).eval()
                     self._used_rl = True
                 except Exception as e:
-                    print(f"[系统之声] RL 版 LLM 加载失败（{e}），维持 base 版", file=sys.stderr)
+                    print(f"[念念] RL 版 LLM 加载失败（{e}），维持 base 版", file=sys.stderr)
 
         self.sr = self._model.sample_rate
         # 逐句峰值归一化目标（与 LocalEngine 同义）：None/0 关闭。
@@ -299,7 +299,7 @@ class CosyVoiceEngine:
             if isinstance(cur, Exception):
                 # 某句合成失败：有兜底且还没出过声就整行回落（不半句 Cosy 半句 SAPI），绝不丢话。
                 if self.fallback is not None and not spoke_any:
-                    print(f"[系统之声] CosyVoice3 合成异常（{cur}），本行改用 " + self.fallback.name(), file=sys.stderr)
+                    print(f"[念念] CosyVoice3 合成异常（{cur}），本行改用 " + self.fallback.name(), file=sys.stderr)
                     self.fallback.speak(text)
                     return
                 cur = np.zeros(0, dtype=np.float32)  # 已念过一部分：跳过这句坏的，继续后面
