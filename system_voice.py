@@ -17,6 +17,27 @@ for _stream in (sys.stdout, sys.stderr):
     except (AttributeError, ValueError):
         pass  # 被重定向到非 TextIO 对象时没有 reconfigure，忽略即可
 
+# ── OpenMP 冲突预防：必须在一切第三方 import 之前（越早越好）─────────────────
+# 本机 PATH 上挂着一份 2015 年的旧 Intel libiomp5md.dll（OpenMP 运行时，位于
+# C:\Program Files (x86)\Common Files\Intel\Shared Libraries\redist\intel64\compiler）。
+# torch 的 c10.dll/torch_cpu.dll/shm.dll 都依赖 libiomp5md.dll，Windows 又是「同名 dll 谁先
+# 进内存谁赢」。若这份旧版先被加载，torch 的 DLL 初始化例程就会失败——就是命令行里那句
+# `[WinError 1114] c10.dll 初始化例程失败`（或 127 shm.dll），CosyVoice 整块静默回落 SAPI。
+# 这里在任何库加载前，抢先把 torch 自带的正确版 libiomp5md.dll 载入进程，独占同名坑位。
+# find_spec 只定位路径、不真正 import torch（重依赖仍延迟到 tts 里）。详见 cosyvoice_engine.py。
+if sys.platform == "win32":
+    os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")  # 双保险：避免 OMP Error #15 硬中止
+    try:
+        import ctypes
+        import importlib.util
+        _spec = importlib.util.find_spec("torch")
+        if _spec and _spec.submodule_search_locations:
+            _omp = os.path.join(list(_spec.submodule_search_locations)[0], "lib", "libiomp5md.dll")
+            if os.path.isfile(_omp):
+                ctypes.WinDLL(_omp)  # 抢占：正确版先入进程模块表
+    except Exception:
+        pass  # 预加载失败不致命，后续 import torch 走正常流程
+
 from config import CONFIG as cfg
 from filter import filter_text
 from tts import Speaker

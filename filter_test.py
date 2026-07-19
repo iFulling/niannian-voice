@@ -27,23 +27,32 @@ eq("未闭合围栏后文本一并丢弃", filter_text("```\nnode --check foo.js
 # 注：* 作为 markdown 符号会被去掉（朗读不该念「星号」），空白最终压成单空格
 eq("行内代码 strip 留文字", filter_text("方案是 tail `*.jsonl` 最稳。"), "方案是 tail .jsonl 最稳。")
 eq("行内代码 drop 去掉", filter_text("方案是 tail `*.jsonl` 最稳。", {"inlineCode": "drop"}), "方案是 tail 最稳。")
-eq("行内代码 say 念代码", filter_text("方案是 `x` 最稳。", {"inlineCode": "say"}), "方案是 （代码） 最稳。")
+eq("行内代码 say 念代码", filter_text("方案是 `x` 最稳。", {"inlineCode": "say"}), "方案是（代码）最稳。")
 
 # —— markdown 结构 ——
 eq("粗体", filter_text("叫**系统之声**的项目"), "叫系统之声的项目")
 eq("斜体", filter_text("这是*重点*内容"), "这是重点内容")
 eq("链接留文字", filter_text("详见 [README](README.md) 说明"), "详见 README 说明")
-eq("图片去掉", filter_text("看图 ![alt](a.png) 结束"), "看图 结束")
-eq("标题/列表结构符", filter_text("# 标题\n## 二级\n- 项一\n1. 有序"), "标题 二级 项一 有序")
+eq("图片去掉", filter_text("看图 ![alt](a.png) 结束"), "看图结束")
+eq("标题/列表结构符", filter_text("# 标题\n## 二级\n- 项一\n1. 有序"), "标题，二级，项一，有序")
+
+# —— 行间连接：多行之间按标点补逗号，让引擎能分句（引擎只按标点切、不切空格）——
+eq("多行无标点补逗号", filter_text("修复完成\n改了两个文件"), "修复完成，改了两个文件")
+eq("前行已有句号不重复补", filter_text("改好了。\n再试试"), "改好了。再试试")
+eq("前行逗号结尾不退化为空格", filter_text("首先，\n然后呢"), "首先，然后呢")
+
+# —— 行内空格：纯中文之间的空格抹掉，中英之间的必要空格保留 ——
+eq("中文间空格压掉", filter_text("我改了 两个 文件"), "我改了两个文件")
+eq("中英之间空格保留", filter_text("先跑 npm test 再说"), "先跑 npm test 再说")
 
 # —— 表格：整段丢弃（数据念出来是噪音）——
 eq("表格整段丢弃", filter_text("| 方案 | 难度 |\n|------|------|\n| tail | 低 |"), "")
 eq("正文双竖线不整行丢弃", filter_text("可以用 `a || b` 判断"), "可以用 a b 判断")
 
 # —— 符号 / 路径（真实使用暴露的噪音）——
-eq("emoji 去掉", filter_text("全部完成 ✅ 收工"), "全部完成 收工")
-eq("箭头去掉", filter_text("本地 → 云端 都行"), "本地 云端 都行")
-eq("行内路径去掉", filter_text("放到 voices/vits-melo 目录"), "放到 目录")
+eq("emoji 去掉", filter_text("全部完成 ✅ 收工"), "全部完成收工")
+eq("箭头去掉", filter_text("本地 → 云端 都行"), "本地云端都行")
+eq("行内路径去掉", filter_text("放到 voices/vits-melo 目录"), "放到目录")
 
 # —— 整行噪音 ——
 eq("纯 URL 丢弃", filter_text("https://example.com/foo"), "")
@@ -56,7 +65,7 @@ eq("纯 JSON 行丢弃", filter_text('{"type":"assistant"}'), "")
 eq(
     "混合段落",
     filter_text("首选**方案①**：读 `*.jsonl` 文件最稳，详见 [说明](README.md)。"),
-    "首选方案①：读 .jsonl 文件最稳，详见 说明。",
+    "首选方案①：读 .jsonl 文件最稳，详见说明。",
 )
 eq("空输入", filter_text(""), "")
 eq("纯代码块 -> 空", filter_text("```\nfoo\n```"), "")

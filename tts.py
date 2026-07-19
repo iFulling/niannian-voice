@@ -23,7 +23,9 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 # 分句用的标点集合：本地模型对「整句」（尤其带句号的单句）偶尔会「合成塌陷」——
 # 吐出近乎空的音频。按标点切成短句、逐句合成再拼接，能绕开绝大多数这种坑
 # （分句时句末标点被剥掉，正是塌陷的触发点）。详见 LocalEngine.speak。
-_CLAUSE_SPLIT = re.compile(r"[，。！？；、,.!?;\n]+")
+# 英文句点 . 只在「非小数」处才当分句符：夹在数字之间的点（0.6、3.14）用前后向断言保护
+# 不切，否则「0.6」会被切成「0」「6」、小数点丢失，念成「零 六」而不是「零点六」。
+_CLAUSE_SPLIT = re.compile(r"(?:[，。！？；、,!?;\n]|(?<!\d)\.|\.(?!\d))+")
 
 # 中文字，用于按「应有时长」估算是否合成塌陷（符号/数字/英文模型本就不发音，不该计入）。
 _CJK = re.compile(r"[一-鿿]")
@@ -302,7 +304,8 @@ class Speaker:
                 from cosyvoice_engine import CosyVoiceEngine
                 eng = CosyVoiceEngine(self._cfg, fallback=fb)
                 print("[系统之声] 引擎就绪：" + eng.name() +
-                      (f"（加载 {eng._load_secs:.1f}s）") + ("（含 SAPI 兜底）" if fb else "（无兜底）"))
+                      (f"（加载 {eng._load_secs:.1f}s+预热 {eng._warm_secs:.1f}s）") +
+                      ("（含 SAPI 兜底）" if fb else "（无兜底）"))
                 return eng
             except Exception as e:
                 print(f"[系统之声] CosyVoice3 加载失败（{e}），回落到 SAPI", file=sys.stderr)
@@ -333,6 +336,10 @@ class Speaker:
             return text
         bt = cfg.get("beepType") or "voice"
         if bt == "voice":
+            # 引擎若能自己预合成 + 即时播放「叮」（CosyVoice3），就交给它，别再拼字符串——
+            # 否则会重复念「叮」。拼接是给不具备该能力的引擎（local/sapi）的兜底。
+            if getattr(self._engine, "handles_voice_beep", False):
+                return text
             return (cfg.get("beepWord") or "叮") + "，" + text
         if bt == "tone":
             try:

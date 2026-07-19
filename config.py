@@ -28,7 +28,8 @@ CONFIG = {
     # —— 「叮」提示音（念之前先响一下，仪式感来源）——
     "beep": True,
     # 提示音类型：
-    #   "voice" = 让当前音色亲口念「叮」，拼在正文最前，一个嗓子到底（推荐）
+    #   "voice" = 让当前音色亲口念「叮」，一个嗓子到底（推荐）。CosyVoice3 下会在加载时预合成
+    #             「叮」并每次即时播放，用它掩盖正文首句的合成延迟；其它引擎则把「叮」拼在正文最前
     #   "sound" = Windows 系统信息提示音（柔和的铃声，非人声；winsound.MessageBeep）
     #   "tone"  = 纯方波蜂鸣（电子「嘀」声，winsound.Beep，用 beepFreq/beepMs 调）
     "beepType": "voice",
@@ -41,7 +42,7 @@ CONFIG = {
 
     # —— TTS ——
     # 引擎："cosyvoice" = CosyVoice3 本地神经音色（零样本音色克隆，音质最好，GPU 加速，
-    #                     模型常驻内存；首次加载约 33s，之后约 10s；需 .venv 环境）
+    #                     模型常驻内存；首次加载约 33s，之后约 10s）
     #       "local" = 本地 sherpa-onnx 神经音色（离线、音质好、加载快，模型常驻内存）
     #       "sapi"  = Windows 自带离线音色（win32com 调 SAPI），前两者加载失败时的兜底
     "engine": "cosyvoice",
@@ -54,8 +55,14 @@ CONFIG = {
     # 零样本音色克隆的参考音频 + 参考文本（决定"用谁的嗓子说话"）。
     # 默认用仓库自带的女声样本；想换成自己的嗓子，把 wav 换掉、文本改成 wav 里念的内容。
     # 参考文本前缀 "You are a helpful assistant.<|endofprompt|>" 是 CosyVoice3 的固定引导，保留。
-    "cosyPromptWav": "CosyVoice/asset/zero_shot_prompt.wav",
-    "cosyPromptText": "You are a helpful assistant.<|endofprompt|>希望你以后能够做的比我还好呦。",
+    "cosyPromptWav": "test.wav",
+    "cosyPromptText": "You are a helpful assistant.<|endofprompt|>宿主你好，这是本地神经语音测试",
+
+    # CosyVoice3 语气指令（instruct 模式）。非空 → 用 inference_instruct2 按指令控制语气/情感/
+    # 语速/方言，音色仍来自 cosyPromptWav；留空 → 纯 zero-shot 克隆（音色和语气都随参考音频）。
+    # 只写指令本身，前缀 "You are a helpful assistant." 和结尾 "<|endofprompt|>" 由引擎自动补。
+    # 例："请用自然亲切的语气说" / "请用活泼一点的语气说" / "请用尽可能快的语速说"。
+    "cosyInstruct": "请用自然亲切的语气说",
 
     # local 引擎：音色模型目录（含 model.onnx / tokens.txt / lexicon.txt / dict 等）。
     # 相对路径按本文件所在目录解析。

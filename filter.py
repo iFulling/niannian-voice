@@ -22,6 +22,13 @@ _SYMBOLS = re.compile(
 # （如 voices/vits-melo、.claude/projects、a/b/c.py）
 _INLINE_PATH = re.compile(r"[^\s一-鿿]*[\\/]+[^\s一-鿿]*")
 
+# 汉字 + 中日韩标点 + 全角符号：这类字符彼此之间中文不分词、本不该有空格。把 markdown
+# 符号/emoji/路径剥离后，常留下「中文 空格 中文」的空隙（如 `**两个**` → 两个 两侧空格），
+# 念出来是别扭的停顿。删掉「两侧都是这类字符」的空格即可抹平；而「至少一侧是拉丁字母/
+# 数字」的空格（中英混排的 "npm test"、"读 .jsonl"）是必要边界，保留不动。
+_CJK = r"一-鿿　-〿＀-￯"
+_CJK_GAP = re.compile(rf"(?<=[{_CJK}]) +(?=[{_CJK}])")
+
 
 def is_noise_line(line):
     """整行判定：纯 URL / 纯路径 / 纯 JSON 片段这类不适合朗读的行，整行丢掉。"""
@@ -103,11 +110,21 @@ def filter_text(raw, opts=None):
         if cleaned:
             out.append(cleaned)
 
-    # 3) 合并、压空白，并清理表格竖线转义留下的孤立/首尾逗号
-    s = ' '.join(out)
-    s = re.sub(r'\s{2,}', ' ', s)
-    s = re.sub(r'，\s*，', '，', s)      # 连续逗号合一
-    s = re.sub(r'(^|\s)，+', r'\1', s)   # 行/段首逗号
-    s = re.sub(r'，+(\s|$)', r'\1', s)   # 行/段尾逗号
-    s = re.sub(r'\s{2,}', ' ', s)
+    # 3) 行间连接：引擎只按标点分句、不切空格（见 tts.py / cosyvoice_engine.py 的
+    #    _CLAUSE_SPLIT）。标题、列表项、段落这些行经 clean_inline 后行尾往往不带标点，
+    #    若像以前那样用空格把多行连起来，好几行会被粘成「一句」丢给 TTS，断句发懵。
+    #    这里让前一行以句末标点收尾就直接接、否则补一个逗号，使每个 markdown 行成为
+    #    独立的分句单元。只动行间——行内空格（中英混排的 "npm test" 等）原样保留。
+    _end = "，。！？；、,.!?;：:"
+    parts = []
+    for i, seg in enumerate(out):
+        parts.append(seg)
+        if i != len(out) - 1 and seg[-1] not in _end:
+            parts.append("，")
+    s = "".join(parts)
+    s = re.sub(r'\s{2,}', ' ', s)        # 行内多空格压成一个
+    s = _CJK_GAP.sub('', s)              # 抹掉纯中文之间的空格（中英之间的必要空格保留）
+    s = re.sub(r'，\s*，', '，', s)       # 连续逗号合一（补出来的 + 原有的）
+    s = re.sub(r'(^|\s)，+', r'\1', s)    # 段首 / 空格后的孤立逗号删掉
+    s = re.sub(r'[，、]+$', '', s)        # 段尾多余的逗号 / 顿号删掉
     return s.strip()
