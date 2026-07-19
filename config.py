@@ -64,6 +64,15 @@ CONFIG = {
     # 例："请用自然亲切的语气说" / "请用活泼一点的语气说" / "请用尽可能快的语速说"。
     "cosyInstruct": "请用自然亲切的语气说",
 
+    # 用 RL 强化版 LLM（llm.rl.pt）。True = 用 RL 版（官方评测错字更少、更稳，推荐）；
+    # False = 用 base 版（llm.pt）。只换 LLM 权重、flow/hift 不动，加载时多花约 1~2s。
+    "cosyUseRL": True,
+
+    # 分句后把过短的句子合并到至少这么多「字」再合成。CosyVoice 对两三个字的短句容易吞字/
+    # 冒杂音/音色飘（短句是不稳定重灾区），并成有上下文的句子能明显变稳。代价是打断粒度变粗
+    # （合并的几句一起念、一起被打断）。0 = 不合并；12 左右是稳定与跟手的平衡点。
+    "cosyMinClause": 12,
+
     # local 引擎：音色模型目录（含 model.onnx / tokens.txt / lexicon.txt / dict 等）。
     # 相对路径按本文件所在目录解析。
     "localVoiceDir": "voices/vits-melo-tts-zh_en",

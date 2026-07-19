@@ -136,9 +136,28 @@ class CosyVoiceEngine:
         finally:
             os.chdir(_cwd)
 
+        # 换 RL 强化版 LLM：CosyVoice3 默认加载 base 的 llm.pt，但目录里还躺着 RL 后训练的
+        # llm.rl.pt（官方评测错字更少、更稳）。model.load 就是分别 load_state_dict，这里只把
+        # llm 的权重单独换成 RL 版，flow/hift 一点不动，加载多花约 1~2s。失败（文件缺/结构
+        # 不符）则维持 base，不致命。
+        self._used_rl = False
+        if cfg.get("cosyUseRL"):
+            _rl = os.path.join(model_dir, "llm.rl.pt")
+            if os.path.isfile(_rl):
+                try:
+                    m = self._model.model
+                    m.llm.load_state_dict(
+                        torch.load(_rl, map_location=m.device, weights_only=True), strict=True
+                    )
+                    m.llm.to(m.device).eval()
+                    self._used_rl = True
+                except Exception as e:
+                    print(f"[系统之声] RL 版 LLM 加载失败（{e}），维持 base 版", file=sys.stderr)
+
         self.sr = self._model.sample_rate
         # 逐句峰值归一化目标（与 LocalEngine 同义）：None/0 关闭。
         self._norm_peak = cfg.get("normalizePeak") or 0.0
+        self._min_clause = int(cfg.get("cosyMinClause") or 0)  # 分句后合并过短句的目标字数
         self._stop_flag = False
 
         # 预热：第一句合成要现编译 CUDA kernel（实测冷启第一句干等 ~11-13s，冷启 RTF≈3.8）。
@@ -152,18 +171,24 @@ class CosyVoiceEngine:
         except Exception:
             pass
 
-        # 预合成人声「叮」并缓存：beepType="voice" 时，「叮」内容固定，加载阶段合成一次存住，
-        # 之后每条消息即时播放这段缓存（零合成延迟），用它掩盖正文首句的合成时间——首句在
-        # 「叮」响的 ~0.6s 里同步合成，叮播完正好接上，感知上不再有「读完才开口」的静默。
-        # Speaker 端据 handles_voice_beep 跳过拼字符串，避免重复念「叮」。预合成失败不致命。
+        # 预合成固定开头并缓存：beepType="voice" 时，「叮」和固定前缀（prefix，如「宿主，」）
+        # 每次都一样，加载阶段一起合成成「叮，宿主」存住；之后每条消息即时播放这段缓存
+        # （零合成延迟），正文首句可在这更长的固定开头播放期间同步合成，掩盖更多首句合成时间，
+        # 「宿主」也零延迟、且和「叮」连贯不再单独蹦。Speaker 端据 handles_voice_beep 跳过拼
+        # 字符串；正文里的 prefix 由 speak() 剥掉避免重复。预合成失败不致命。
+        self._prefix = cfg.get("prefix") or ""
         self._beep_audio = None
+        self._beep_absorbs_prefix = False
         if cfg.get("beep") and (cfg.get("beepType") or "voice") == "voice":
             word = cfg.get("beepWord") or "叮"
+            _pfx = self._prefix.strip().rstrip("，、,")  # 前缀去尾标点，拼成「叮，宿主」
+            lead = (word + "，" + _pfx) if _pfx else word
             try:
-                a = self._synth(word)
+                a = self._synth(lead)
                 if len(a):
-                    gap = np.zeros(int(self.sr * 0.15), dtype=np.float32)  # 叮后一小段停顿，模拟逗号
+                    gap = np.zeros(int(self.sr * 0.15), dtype=np.float32)  # 末尾一小段停顿，模拟逗号
                     self._beep_audio = np.concatenate([self._norm(a), gap])
+                    self._beep_absorbs_prefix = bool(_pfx)
             except Exception:
                 self._beep_audio = None
         self.handles_voice_beep = self._beep_audio is not None
@@ -210,15 +235,39 @@ class CosyVoiceEngine:
                 samples = samples * gain
         return samples
 
+    def _merge_short(self, clauses):
+        """把过短的相邻句合并到至少 _min_clause 字再合成。CosyVoice 对两三字的短句容易吞字/
+        冒杂音/音色飘（短句是不稳定重灾区），并成有上下文的句子明显更稳。代价是打断粒度变粗
+        （合并的几句一起念、一起被打断）。_min_clause<=0 或只有一句时不合并。"""
+        n = self._min_clause
+        if n <= 0 or len(clauses) <= 1:
+            return clauses
+        out, buf = [], ""
+        for c in clauses:
+            buf = (buf + "，" + c) if buf else c
+            if len(buf) >= n:
+                out.append(buf)
+                buf = ""
+        if buf:  # 收尾残余并进最后一句，避免尾巴又是个孤零短句
+            if out:
+                out[-1] = out[-1] + "，" + buf
+            else:
+                out.append(buf)
+        return out
+
     def speak(self, text):
         np = self._np
         self._stop_flag = False
         if not text or not text.strip():
             return
+        # 固定前缀（如「宿主，」）已并入即时播放的「叮，宿主」缓存，这里从正文剥掉避免重复念。
+        if self._beep_absorbs_prefix and self._prefix and text.startswith(self._prefix):
+            text = text[len(self._prefix):]
         # 按标点分句，逐句合成播放：打断跟手、避免超长句翻车。纯符号碎片跳过。
         clauses = [c for c in _CLAUSE_SPLIT.split(text) if c.strip() and _VOICEABLE.search(c)]
         if not clauses:  # 整行没有可念内容（全数字/符号），跳过
             return
+        clauses = self._merge_short(clauses)  # 合并过短句，减少短句合成不稳
         tail = np.zeros(int(self.sr * 0.4), dtype=np.float32)  # 尾部静音，防尾巴被切
         sep = np.zeros(int(self.sr * 0.12), dtype=np.float32)  # 句间短停顿
 

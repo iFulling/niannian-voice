@@ -51,8 +51,12 @@ eq("正文双竖线不整行丢弃", filter_text("可以用 `a || b` 判断"), "
 
 # —— 符号 / 路径（真实使用暴露的噪音）——
 eq("emoji 去掉", filter_text("全部完成 ✅ 收工"), "全部完成收工")
-eq("箭头去掉", filter_text("本地 → 云端 都行"), "本地云端都行")
-eq("行内路径去掉", filter_text("放到 voices/vits-melo 目录"), "放到目录")
+eq("右箭头转到", filter_text("本地 → 云端 都行"), "本地到云端都行")
+eq("真文件路径仍剥", filter_text("看 src/app.py 文件"), "看文件")
+eq("无扩展名裸目录保留", filter_text("放到 voices/vits-melo 目录"), "放到 voices/vits-melo 目录")
+eq("日期不当路径剥", filter_text("会议 3/15 号"), "会议 3/15 号")
+eq("分数不当路径剥", filter_text("比例 1/2 开"), "比例 1/2 开")
+eq("缩写不当路径剥", filter_text("参数 N/A 哦"), "参数 N/A 哦")
 
 # —— 整行噪音 ——
 eq("纯 URL 丢弃", filter_text("https://example.com/foo"), "")
